@@ -62,6 +62,21 @@
             box-sizing: border-box;
         }
 
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+
+        .section-header h2 {
+            margin: 0;
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
         h2 {
             margin-top: 0;
             color: var(--primary-color);
@@ -144,6 +159,22 @@
             border-radius: 8px; font-size: 1rem; font-weight: bold; cursor: pointer; margin-top: 10px;
         }
         .btn-add:disabled { background-color: #cbd5e1; cursor: not-allowed; }
+
+        .btn-clear-all {
+            background-color: #fee2e2;
+            color: #ef4444;
+            border: 1px solid #fca5a5;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-clear-all:hover {
+            background-color: #ef4444;
+            color: white;
+        }
 
         /* Style Table của Section 2 & 3 */
         .order-table { width: 100%; border-collapse: collapse; margin-top: 5px; table-layout: fixed; }
@@ -324,7 +355,10 @@
     </div>
 
     <div class="section">
-        <h2>2. Sửa Đổi Đơn Hàng</h2>
+        <div class="section-header">
+            <h2>2. Sửa Đổi Đơn Hàng</h2>
+            <button id="clear-all-btn" class="btn-clear-all" onclick="clearAllCart()" style="display: none;">Xóa tất cả</button>
+        </div>
         <div id="cart-placeholder" class="cart-placeholder">Đơn hàng trống.</div>
         <table id="order-table" class="order-table">
             <thead>
@@ -402,7 +436,7 @@
     }, false);
 
     const menuData = [
-         	{ id: 1, name: "Ba rọi chiên", price: 45000 },
+        { id: 1, name: "Ba rọi chiên", price: 45000 },
         { id: 2, name: "Cá diêu hồng chiên", price: 45000 },
         { id: 3, name: "Cá diêu hồng nấu ngót", price: 50000 },
         { id: 4, name: "Cá hú kho tiêu", price: 45000 },
@@ -605,7 +639,39 @@
         { id: 205, name: "Lươn xào lăn", price: 45000 }
     ];
 
-    let selectedItem = null; let currentQuantity = 1; let cart = [];
+    let selectedItem = null; 
+    let currentQuantity = 1; 
+    
+    // Tải dữ liệu từ LocalStorage khi khởi tạo
+    const STORAGE_KEY = 'datcom_cart_cache';
+    let cart = loadCartFromStorage();
+
+    function loadCartFromStorage() {
+        try {
+            const savedCart = localStorage.getItem(STORAGE_KEY);
+            return savedCart ? JSON.parse(savedCart) : [];
+        } catch (e) {
+            console.error("Không thể khôi phục giỏ hàng từ localStorage", e);
+            return [];
+        }
+    }
+
+    function saveCartToStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+        } catch (e) {
+            console.error("Không thể lưu giỏ hàng vào localStorage", e);
+        }
+    }
+
+    function clearAllCart() {
+        if (cart.length === 0) return;
+        if (confirm("Bạn có chắc chắn muốn xóa tất cả món đã chọn để nhập lượt mới?")) {
+            cart = [];
+            saveCartToStorage();
+            renderCart();
+        }
+    }
 
     function initTitleDate() {
         const days = ["Chủ Nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
@@ -666,22 +732,30 @@
         selectedItem = null; currentQuantity = 1;
         document.getElementById('quantity-val').innerText = '1'; document.getElementById('custom-note').value = ''; document.getElementById('search').value = '';
         document.querySelectorAll('input[name="meal-option"]')[0].checked = true; toggleCustomNote(true); document.getElementById('add-btn').disabled = true;
+        
+        saveCartToStorage();
         filterMenu(); renderCart();
     }
 
     function updateCartItemQty(index, delta) {
         cart[index].quantity += delta;
         if (cart[index].quantity < 1) cart[index].quantity = 1;
+        saveCartToStorage();
         renderCart();
     }
 
     function toggleHighlightItem(index, event) {
         if (event.target.closest('.inline-stepper') || event.target.closest('.btn-delete')) return;
         cart[index].highlighted = !cart[index].highlighted;
+        saveCartToStorage();
         renderCart();
     }
 
-    function removeFromCart(index) { cart.splice(index, 1); renderCart(); }
+    function removeFromCart(index) { 
+        cart.splice(index, 1); 
+        saveCartToStorage();
+        renderCart(); 
+    }
 
     function renderCart() {
         const placeholder2 = document.getElementById('cart-placeholder'); const table2 = document.getElementById('order-table'); const tbody2 = document.getElementById('cart-items'); 
@@ -691,14 +765,15 @@
         const container3 = document.getElementById('checkout-summary-container'); const totalQty3 = document.getElementById('checkout-total-qty'); const totalPrice3 = document.getElementById('checkout-total-price');
         
         const iosShareBtn = document.getElementById('ios-share-btn');
+        const clearAllBtn = document.getElementById('clear-all-btn');
 
         if (cart.length === 0) {
-            placeholder2.style.display = 'block'; table2.style.display = 'none'; container2.style.display = 'none';
+            placeholder2.style.display = 'block'; table2.style.display = 'none'; container2.style.display = 'none'; clearAllBtn.style.display = 'none';
             placeholder3.style.display = 'block'; table3.style.display = 'none'; container3.style.display = 'none'; iosShareBtn.style.display = 'none';
             return;
         }
 
-        placeholder2.style.display = 'none'; table2.style.display = 'table'; container2.style.display = 'flex';
+        placeholder2.style.display = 'none'; table2.style.display = 'table'; container2.style.display = 'flex'; clearAllBtn.style.display = 'inline-block';
         placeholder3.style.display = 'none'; table3.style.display = 'table'; container3.style.display = 'flex'; iosShareBtn.style.display = 'flex';
 
         tbody2.innerHTML = ''; tbody3.innerHTML = '';
@@ -807,9 +882,8 @@
     }
 
     initTitleDate(); 
-    document.getElementById('order-table').style.display = 'none'; 
-    document.getElementById('checkout-table').style.display = 'none'; 
     renderMenu(menuData);
+    renderCart(); // Gọi renderCart ngay ban đầu để load dữ liệu từ LocalStorage nếu có
 </script>
 </body>
 </html>

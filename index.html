@@ -38,6 +38,46 @@
             min-height: 100vh;
         }
 
+        /* PULL TO REFRESH INDICATOR */
+        .ptr-indicator {
+            position: fixed;
+            top: -56px;
+            left: 50%;
+            transform: translateX(-50%);
+            height: 44px;
+            padding: 0 16px;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--primary-color);
+            z-index: 1000;
+            transition: top 0.2s ease, transform 0.2s ease;
+            pointer-events: none;
+        }
+
+        .ptr-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2.5px solid #cbd5e1;
+            border-top-color: var(--share-color);
+            border-radius: 50%;
+            transition: transform 0.15s linear;
+        }
+
+        .ptr-indicator.refreshing .ptr-spinner {
+            animation: ptr-spin 0.75s linear infinite;
+        }
+
+        @keyframes ptr-spin {
+            to { transform: rotate(360deg); }
+        }
+
         .container {
             width: 100%;
             max-width: 1200px;
@@ -318,6 +358,11 @@
 </head>
 <body>
 
+<div id="ptr-indicator" class="ptr-indicator" aria-live="polite">
+    <div id="ptr-spinner" class="ptr-spinner"></div>
+    <span id="ptr-text">Kéo xuống để tải bản mới</span>
+</div>
+
 <div class="container">
     <div class="section">
         <h2>1. Chọn Món & Tùy Chọn</h2>
@@ -434,6 +479,103 @@
         }
         lastTouchEnd = now;
     }, false);
+
+    // PULL TO REFRESH (KÉO XUỐNG ĐỂ TẢI LẠI BẢN MỚI)
+    (function initPullToRefresh() {
+        const ptrEl = document.getElementById('ptr-indicator');
+        const ptrText = document.getElementById('ptr-text');
+        const ptrSpinner = document.getElementById('ptr-spinner');
+
+        const PULL_THRESHOLD = 75;
+        const MAX_PULL = 115;
+
+        let startY = 0;
+        let currentPull = 0;
+        let isTracking = false;
+        let isRefreshing = false;
+
+        function isInsideScrollableContainer(target) {
+            const menuList = target.closest('.menu-list');
+            return Boolean(menuList && menuList.scrollTop > 0);
+        }
+
+        function triggerHardReload() {
+            if (isRefreshing) return;
+            isRefreshing = true;
+            ptrEl.classList.add('refreshing');
+            ptrEl.style.top = '16px';
+            ptrText.innerText = 'Đang tải bản mới...';
+
+            const url = new URL(window.location.href);
+            url.searchParams.set('_r', Date.now().toString());
+            window.location.replace(url.toString());
+        }
+
+        document.addEventListener('touchstart', function (e) {
+            if (isRefreshing || e.touches.length !== 1) return;
+            if (window.scrollY > 0 || isInsideScrollableContainer(e.target)) return;
+
+            startY = e.touches[0].clientY;
+            currentPull = 0;
+            isTracking = true;
+        }, { passive: true });
+
+        document.addEventListener('touchmove', function (e) {
+            if (!isTracking || isRefreshing) return;
+
+            if (window.scrollY > 0) {
+                isTracking = false;
+                resetIndicator();
+                return;
+            }
+
+            const deltaY = e.touches[0].clientY - startY;
+            if (deltaY <= 0) {
+                resetIndicator();
+                return;
+            }
+
+            // Giảm tốc độ kéo tạo cảm giác đàn hồi
+            currentPull = Math.min(MAX_PULL, deltaY * 0.55);
+            const topPos = -56 + currentPull;
+            ptrEl.style.top = `${topPos}px`;
+
+            const angle = Math.min(180, (currentPull / PULL_THRESHOLD) * 180);
+            ptrSpinner.style.transform = `rotate(${angle}deg)`;
+
+            if (currentPull >= PULL_THRESHOLD) {
+                ptrText.innerText = 'Thả tay để tải lại';
+            } else {
+                ptrText.innerText = 'Kéo xuống để tải bản mới';
+            }
+        }, { passive: true });
+
+        function resetIndicator() {
+            currentPull = 0;
+            if (!isRefreshing) {
+                ptrEl.classList.remove('refreshing');
+                ptrEl.style.top = '-56px';
+                ptrSpinner.style.transform = 'rotate(0deg)';
+                ptrText.innerText = 'Kéo xuống để tải bản mới';
+            }
+        }
+
+        document.addEventListener('touchend', function () {
+            if (!isTracking || isRefreshing) return;
+            isTracking = false;
+
+            if (currentPull >= PULL_THRESHOLD) {
+                triggerHardReload();
+            } else {
+                resetIndicator();
+            }
+        }, { passive: true });
+
+        document.addEventListener('touchcancel', function () {
+            isTracking = false;
+            resetIndicator();
+        }, { passive: true });
+    })();
 
     const menuData = [
         { id: 1, name: "Ba rọi chiên", price: 45000 },
